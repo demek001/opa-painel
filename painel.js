@@ -792,9 +792,10 @@ ${JSON.stringify(c.corpo, null, 2)}
           h("button", { class: "bt principal", type: "button", onclick: () => conectarWhatsApp("coexistence") }, w.situacao === "erro" ? "Tentar de novo" : "Conectar o WhatsApp Business que já uso"),
           h("button", { class: "bt", type: "button", onclick: () => conectarWhatsApp("cloud") }, "Conectar um número novo")));
     }
-    // D67: chave do agendamento por conversa (aparece com USAB_CONFIG.conversaClientes, ligado na C2). O Opa fica quieto quando alguém da barbearia responde o cliente pelo app.
+    // D67: chave do agendamento por conversa. O Opa fica quieto quando alguém da barbearia responde o cliente pelo app.
+    // GO LIVE item 6: aparece para toda barbearia; na conta demo (analista da Meta) só com USAB_CONFIG.conversaClientes.
     const chave = h("input", { type: "checkbox", checked: !!w.opa_responde_clientes, onchange: (ev) => acaoWhatsApp({ acao: "opa_clientes", ligado: ev.target.checked }, ev.target.checked ? "O Opa vai agendar com os clientes no WhatsApp." : "O Opa não responde mais os clientes; quem atende é a barbearia.") });
-    if (CFG.conversaClientes) linhas.push(h("label", { class: "opcao chave-opa" }, chave, " Opa agenda com os clientes no WhatsApp"),
+    if (CFG.conversaClientes || !w.demo) linhas.push(h("label", { class: "opcao chave-opa" }, chave, " Opa agenda com os clientes no WhatsApp"),
       h("p", { class: "nota" }, "Quando alguém da barbearia responde um cliente pelo app, o Opa fica quieto com ele por 2 horas. Se o cliente pedir para falar com uma pessoa, o Opa para por 24 horas."),
       conversasPausadas((S.dados && S.dados.conversas) || null));
     return h("section", { class: "cartao", id: "cartao-whatsapp" }, h("div", { class: "cabeca-fechamento" }, h("h2", null, "WhatsApp da barbearia"), chip(SITUACAO_WA[w.situacao] || SITUACAO_WA.nao_conectada)), linhas);
