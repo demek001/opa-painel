@@ -792,7 +792,28 @@ ${JSON.stringify(c.corpo, null, 2)}
           h("button", { class: "bt principal", type: "button", onclick: () => conectarWhatsApp("coexistence") }, w.situacao === "erro" ? "Tentar de novo" : "Conectar o WhatsApp Business que já uso"),
           h("button", { class: "bt", type: "button", onclick: () => conectarWhatsApp("cloud") }, "Conectar um número novo")));
     }
+    // D67: chave do agendamento por conversa (aparece com USAB_CONFIG.conversaClientes, ligado na C2). O Opa fica quieto quando alguém da barbearia responde o cliente pelo app.
+    const chave = h("input", { type: "checkbox", checked: !!w.opa_responde_clientes, onchange: (ev) => acaoWhatsApp({ acao: "opa_clientes", ligado: ev.target.checked }, ev.target.checked ? "O Opa vai agendar com os clientes no WhatsApp." : "O Opa não responde mais os clientes; quem atende é a barbearia.") });
+    if (CFG.conversaClientes) linhas.push(h("label", { class: "opcao chave-opa" }, chave, " Opa agenda com os clientes no WhatsApp"),
+      h("p", { class: "nota" }, "Quando alguém da barbearia responde um cliente pelo app, o Opa fica quieto com ele por 2 horas. Se o cliente pedir para falar com uma pessoa, o Opa para por 24 horas."),
+      conversasPausadas((S.dados && S.dados.conversas) || null));
     return h("section", { class: "cartao", id: "cartao-whatsapp" }, h("div", { class: "cabeca-fechamento" }, h("h2", null, "WhatsApp da barbearia"), chip(SITUACAO_WA[w.situacao] || SITUACAO_WA.nao_conectada)), linhas);
+  }
+
+  // D67 (C4): agendamentos que vieram pela conversa e clientes com quem o Opa está quieto (com "Voltar a responder").
+  const MOTIVO_PAUSA = { humano_respondeu: "alguém respondeu pelo app", cliente_pediu_pessoa: "pediu para falar com uma pessoa", painel: "pausado no painel" };
+  function conversasPausadas(cv) {
+    if (!cv) return null;
+    const pausadas = cv.pausadas || [];
+    return h("div", { class: "secao" },
+      h("p", { class: "nota" }, `${cv.pelo_whatsapp || 0} ${cv.pelo_whatsapp === 1 ? "agendamento veio" : "agendamentos vieram"} pela conversa no WhatsApp neste período.`),
+      h("h3", { class: "sub-secao" }, "Clientes com o Opa quieto"),
+      pausadas.length
+        ? h("ul", { class: "lista-modelos" }, pausadas.map((p) => h("li", null,
+            h("span", { class: "num" }, `+${p.telefone}`), " ",
+            h("span", { class: "item-det" }, `${MOTIVO_PAUSA[p.motivo] || "pausado"} · até ${dataHora(p.ate)} `),
+            h("button", { class: "bt", type: "button", onclick: () => acaoWhatsApp({ acao: "retomar_conversa", telefone: p.telefone }, "O Opa volta a responder esse cliente.") }, "Voltar a responder"))))
+        : h("p", { class: "nota" }, "Nenhum cliente com o Opa quieto agora."));
   }
 
   // Conta de demonstração (D66, App Review): conecta a WABA de teste com o token de um usuário do sistema.
