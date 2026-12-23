@@ -1,0 +1,37 @@
+{
+  "barbearia": {
+    "slug": "barbearia-modelo",
+    "nome": "Barbearia Modelo",
+    "endereco": "Rua Exemplo, 100",
+    "bairro": "Centro",
+    "cidade": "Santos",
+    "uf": "SP",
+    "cep": "11010-000",
+    "telefone": "(13) 3000-0000",
+    "whatsapp": "(13) 90000-0000",
+    "instagram": "@barbeariamodelo",
+    "quem_recebe": "barbeiro",
+    "pix": { "tipo": "email", "chave": "pix@exemplo.com", "recebedor": "Dono Exemplo" }
+  },
+  "profissionais": [
+    { "nome": "Dono Exemplo", "telefone": "(13) 90000-0001", "email": "dono@exemplo.com", "papel": "dono" },
+    { "nome": "Barbeiro Um", "telefone": "(13) 90000-0002", "email": "barbeiro1@exemplo.com", "papel": "profissional", "cota_percentual": 30 },
+    {
+      "nome": "Barbeira Dois", "telefone": "(13) 90000-0003", "email": "barbeira2@exemplo.com", "papel": "profissional", "cota_percentual": 30,
+      "horarios": { "ter": ["14:00-20:00"], "qua": ["14:00-20:00"], "sab": ["09:00-14:00"] }
+    }
+  ],
+  "servicos": [
+    { "nome": "Corte", "preco": "70,00", "duracao_min": 45, "grupo": "Serviços populares" },
+    { "nome": "Barba", "preco": 50, "duracao_min": 30, "grupo": "Serviços populares", "por_profissional": { "barbeira-dois": { "preco": 55 } } },
+    { "nome": "Corte e barba", "preco": "110", "duracao_min": 75, "grupo": "Serviços populares" },
+    { "nome": "Platinado", "preco": "180,00", "duracao_min": 120, "grupo": "Química", "so_com": ["barbeira-dois"] }
+  ],
+  "horarios": {
+    "ter": ["10:00-13:00", "14:00-20:00"],
+    "qua": ["10:00-13:00", "14:00-20:00"],
+    "qui": ["10:00-13:00", "14:00-20:00"],
+    "sex": ["10:00-13:00", "14:00-20:00"],
+    "sab": ["09:00-17:00"]
+  }
+}

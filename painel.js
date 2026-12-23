@@ -1,5 +1,6 @@
-// USA.b — painel do dono (etapa 9). Entra pelo link do WhatsApp (#token), que vira uma sessão de 12 h guardada
-// neste aparelho. Tudo o que vem do banco entra na tela como texto (nunca como HTML).
+// USA.b — painel do dono (etapa 9) e do profissional (D70). Entra pelo link (#token) pedido pelo e-mail ou pelo
+// comando "painel", que vira uma sessão de 12 h guardada neste aparelho. O profissional vê só os próprios números,
+// a própria agenda e os próprios fechamentos, sem a aba Ajustes. Tudo o que vem do banco entra como texto (nunca HTML).
 (() => {
   "use strict";
   const CFG = window.USAB_CONFIG || {};
@@ -69,13 +70,36 @@
   function lerSessao() { try { const s = JSON.parse(localStorage.getItem(CHAVE) || "null"); return s && new Date(s.expira_em) > new Date() ? s : null; } catch { return null; } }
   function esquecerSessao() { S.sessao = null; try { localStorage.removeItem(CHAVE); } catch { /* nada */ } }
 
+  const profissional = () => !!(S.dados && S.dados.papel === "profissional");
+
   function telaEntrar(msg) {
     $("#barra").hidden = true; $("#abas").hidden = true; $("#sair").hidden = true;
     tela.replaceChildren(h("div", { class: "entrar cartao" },
       h("h2", null, "Painel da barbearia"),
-      h("p", null, msg || "Para entrar, mande "), !msg && h("strong", null, "painel"), !msg && " no WhatsApp do Opa e toque no link que chegar.",
+      msg ? h("p", null, msg) : null,
+      formLink(),
       h("p", { class: "nota" }, "O link vale 15 minutos e abre uma vez só. Depois, o painel fica liberado por 12 horas neste aparelho."),
-      formDemo()));
+      h("details", { class: "secao" }, h("summary", null, "Conta de demonstração"), formDemo())));
+  }
+
+  // D70 (B2): o dono e o profissional pedem o link com o e-mail cadastrado na barbearia.
+  function formLink() {
+    const email = h("input", { type: "email", autocomplete: "email", required: true, maxlength: 254, placeholder: "seu@email.com" });
+    const msg = h("p", { class: "nota", role: "status", hidden: true });
+    const bt = h("button", { class: "bt principal", type: "submit" }, "Receber link por e-mail");
+    return h("form", { class: "secao", onsubmit: async (ev) => {
+      ev.preventDefault();
+      bt.disabled = true; msg.hidden = true;
+      try {
+        const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao: "pedir_link", email: email.value }) });
+        const j = await r.json().catch(() => ({}));
+        msg.textContent = j.mensagem || (r.ok ? "Se o e-mail estiver cadastrado, o link chega em instantes." : "Não consegui pedir o link agora. Tente de novo em alguns minutos.");
+        msg.hidden = false;
+      } catch {
+        msg.textContent = "Sem conexão. Confira a internet e tente de novo."; msg.hidden = false;
+      } finally { bt.disabled = false; }
+    } },
+      h("label", { class: "campo" }, "Seu e-mail (o mesmo cadastrado na barbearia)", email), bt, msg);
   }
 
   // Conta de demonstração (D66): e-mail e senha, só para a Barbearia Exemplo.
@@ -112,7 +136,7 @@
       try {
         const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao: "entrar", token }) });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.sessao) return telaEntrar(j.mensagem || "Não consegui abrir o painel. Peça um link novo no WhatsApp (mande painel).");
+        if (!r.ok || !j.sessao) return telaEntrar(j.mensagem || "Não consegui abrir o painel. Peça um link novo com o seu e-mail.");
         guardarSessao({ token: j.sessao, expira_em: j.expira_em });
       } catch {
         return telaEntrar("Sem conexão. Confira a internet e abra o link de novo.");
@@ -153,6 +177,11 @@
     $("#titulo").textContent = d.barbearia.nome;
     $("#subtitulo").textContent = `Painel · ${d.dono.nome}`;
     document.title = `${d.barbearia.nome} · Opa`;
+    // D70: o profissional não escolhe de quem ver nem abre os Ajustes.
+    const prof = d.papel === "profissional";
+    $("#profissional").closest("label").hidden = prof;
+    document.querySelector('[data-aba="ajustes"]').hidden = prof;
+    if (prof && S.aba === "ajustes") S.aba = "resumo";
     const sel = $("#profissional");
     if (sel.options.length === 1) for (const p of d.profissionais.filter((x) => x.ativo)) sel.append(h("option", { value: p.id }, p.nome));
     sel.value = S.prof;
@@ -379,7 +408,7 @@
     const partes = [h("p", { class: "periodo-txt" }, `${d.periodo.rotulo} · comparado a ${d.periodo.rotuloAnterior}`)];
     const alertas = [];
     if (d.a_confirmar.length) alertas.push(h("div", { class: "alerta" }, `${d.a_confirmar.length} atendimento(s) a confirmar`, h("button", { class: "bt", type: "button", onclick: () => trocarAba("cotas") }, "Confirmar")));
-    if (d.cotas.informadas) alertas.push(h("div", { class: "alerta" }, `${d.cotas.informadas === 1 ? "1 barbeiro avisou" : `${d.cotas.informadas} barbeiros avisaram`} que pagou a cota`, h("button", { class: "bt", type: "button", onclick: () => trocarAba("cotas") }, "Confirmar")));
+    if (d.cotas.informadas && !profissional()) alertas.push(h("div", { class: "alerta" }, `${d.cotas.informadas === 1 ? "1 barbeiro avisou" : `${d.cotas.informadas} barbeiros avisaram`} que pagou a cota`, h("button", { class: "bt", type: "button", onclick: () => trocarAba("cotas") }, "Confirmar")));
     if (d.cotas.pendentes.some((x) => x.valor_a_pagar_centavos > 0)) alertas.push(h("div", { class: "alerta" }, `Cotas a receber: ${brl(d.cotas.total_pendente)}`, h("button", { class: "bt", type: "button", onclick: () => trocarAba("cotas") }, "Ver cotas")));
     if (d.avisos_nao_entregues.length) alertas.push(h("div", { class: "alerta" }, `${d.avisos_nao_entregues.length} aviso(s) não entregue(s) no WhatsApp nos últimos 30 dias`));
     partes.push(...alertas);
@@ -516,7 +545,7 @@
       h("div", { class: "cabeca-fechamento" }, h("h2", { class: "titulo-secao" }, `Fechamento de ${periodoTxt(f)}`), situacaoChip(f)),
       h("p", { class: "periodo-txt" }, `${f.profissional}${f.papel === "dono" ? " (dono)" : ""} · gerado em ${dataHora(f.gerado_em)} · ${f.gerado_por === "painel" ? "pelo painel" : "automático"}`),
     ];
-    if (f.situacao === "aberto" && f.informado_pago_em) {
+    if (f.situacao === "aberto" && f.informado_pago_em && !profissional()) {
       partes.push(h("div", { class: "alerta" }, `${f.profissional} avisou que pagou em ${dataHora(f.informado_pago_em)}. Confira se o Pix chegou.`,
         h("button", { class: "bt principal", type: "button", onclick: () => confirmarPagamento(f) }, "Confirmar recebimento")));
     }
@@ -552,7 +581,7 @@
           h("span", { class: "item-det" }, `Chave (${TIPO_PIX[f.pix_tipo] || "Pix"}): `), h("span", { class: "num" }, f.pix_chave)) : null,
         !semValor && !f.pix_chave ? h("p", { class: "nota", style: "margin:0 0 8px" }, paga ? "O barbeiro não tem chave Pix cadastrada." : "Você ainda não cadastrou a chave Pix (aba Ajustes): o extrato pede para o barbeiro combinar com você.") : null,
         h("ul", { class: "passos" }, passos),
-        f.situacao === "aberto" && f.valor_a_pagar_centavos > 0 ? h("div", { class: "acoes" },
+        f.situacao === "aberto" && f.valor_a_pagar_centavos > 0 && !profissional() ? h("div", { class: "acoes" },
           h("button", { class: "bt principal", type: "button", onclick: () => confirmarPagamento(f) }, paga ? "Paguei" : "Confirmar recebimento")) : null)));
 
     partes.push(h("div", { class: "cartao secao" }, h("h2", null, "Atendimentos deste fechamento"),
@@ -601,8 +630,9 @@
   function abaCotas(d) {
     if (S.fechamento) return telaFechamento();
     const recebe = d.barbearia.quem_recebe === "barbearia"; // a barbearia recebe do cliente e paga a parte do barbeiro
-    const partes = [h("p", { class: "periodo-txt" }, "Fechamentos de cada profissional, cotas e atendimentos que ficaram sem resposta do barbeiro.")];
-    if (d.cotas.informadas) {
+    const prof = profissional();
+    const partes = [h("p", { class: "periodo-txt" }, prof ? "Os seus fechamentos, cotas e atendimentos que ficaram sem resposta." : "Fechamentos de cada profissional, cotas e atendimentos que ficaram sem resposta do barbeiro.")];
+    if (d.cotas.informadas && !prof) {
       partes.push(h("div", { class: "alerta" }, `${d.cotas.informadas === 1 ? "1 barbeiro avisou" : `${d.cotas.informadas} barbeiros avisaram`} que pagou. Confira se o Pix chegou e confirme o recebimento.`));
     }
     partes.push(h("div", { class: "grade" },
@@ -617,23 +647,25 @@
       f.informado_pago_em ? h("div", { class: "linha-chip" }, situacaoChip({ ...f, situacao: "aberto" }), h("span", { class: "item-det" }, `avisou “Já paguei” em ${dataHora(f.informado_pago_em)}`)) : null,
       f.qtd_a_confirmar ? h("div", { class: "item-det" }, `+ ${f.qtd_a_confirmar} a confirmar (${brl(f.total_a_confirmar_centavos)}), fora do valor até serem confirmados`) : null,
       h("div", { class: "acoes" },
-        h("button", { class: "bt principal", type: "button", disabled: f.valor_a_pagar_centavos <= 0, onclick: () => confirmarPagamento(f) }, f.direcao === "barbearia_paga" ? "Paguei" : "Confirmar recebimento"),
+        prof ? null : h("button", { class: "bt principal", type: "button", disabled: f.valor_a_pagar_centavos <= 0, onclick: () => confirmarPagamento(f) }, f.direcao === "barbearia_paga" ? "Paguei" : "Confirmar recebimento"),
         h("button", { class: "bt", type: "button", onclick: () => abrirFechamento(f.id) }, "Ver extrato")))))
       : h("p", { class: "vazio" }, "Nenhuma cota em aberto.")));
 
     partes.push(h("h2", { class: "titulo-secao" }, "A confirmar"));
     partes.push(h("div", { class: "cartao" }, d.a_confirmar.length ? [
-      h("p", { class: "nota", style: "margin:0 0 6px" }, "O barbeiro não respondeu “chegou?” no WhatsApp. Confirme aqui: o valor entra no fechamento em aberto."),
+      h("p", { class: "nota", style: "margin:0 0 6px" }, prof ? "Você não respondeu “chegou?” no WhatsApp. Responda pelo WhatsApp do Opa Avisos (mande “a confirmar”) ou peça ao dono para confirmar." : "O barbeiro não respondeu “chegou?” no WhatsApp. Confirme aqui: o valor entra no fechamento em aberto."),
       h("ul", { class: "lista" }, d.a_confirmar.map((x) => h("li", null,
         h("div", { class: "item-topo" }, h("strong", null, `${x.cliente} · ${x.servicos}`), h("span", { class: "num" }, brl(x.valor_centavos))),
         h("div", { class: "item-det" }, `${x.inicio ? dataHora(x.inicio) : ""} · ${x.profissional}`),
-        h("div", { class: "acoes" },
+        prof ? null : h("div", { class: "acoes" },
           ...[["pix", "Pix"], ["cartao", "Cartão"], ["dinheiro", "Dinheiro"]].map(([m, n]) => h("button", { class: "bt", type: "button", onclick: () => acao({ acao: "confirmar_atendimento", atendimento_id: x.id, chegou: true, meio: m }, `Confirmado: pagou com ${n}.`) }, `Veio · ${n}`)),
           h("button", { class: "bt perigo", type: "button", onclick: () => acao({ acao: "confirmar_atendimento", atendimento_id: x.id, chegou: false }, "Registrado: não veio.") }, "Não veio")))))]
       : h("p", { class: "vazio" }, "Nada a confirmar.")));
 
-    partes.push(h("h2", { class: "titulo-secao" }, "Fechamento"));
-    partes.push(cartaoGerar(d));
+    if (!prof) {
+      partes.push(h("h2", { class: "titulo-secao" }, "Fechamento"));
+      partes.push(cartaoGerar(d));
+    }
 
     partes.push(h("h2", { class: "titulo-secao" }, "Fechamentos anteriores"));
     partes.push(h("div", { class: "cartao" }, d.cotas.anteriores.length ? h("ul", { class: "lista" }, d.cotas.anteriores.map((f) => h("li", null,
@@ -650,7 +682,9 @@
     const hoje = d.hoje;
     const resultado = h("div");
     const f = {
-      prof: h("select", null, h("option", { value: "" }, "Barbearia toda"), d.profissionais.filter((p) => p.ativo).map((p) => h("option", { value: p.id }, p.nome))),
+      prof: profissional()
+        ? h("select", null, d.profissionais.map((p) => h("option", { value: p.id }, p.nome)))
+        : h("select", null, h("option", { value: "" }, "Barbearia toda"), d.profissionais.filter((p) => p.ativo).map((p) => h("option", { value: p.id }, p.nome))),
       data: h("input", { type: "date", min: hoje, value: hoje, required: true }),
       todo: h("input", { type: "checkbox" }),
       ini: h("input", { type: "time", value: "14:00", step: 900 }),
@@ -682,9 +716,10 @@
       return h("li", null,
         h("div", { class: "item-topo" }, h("strong", null, `${dias} · ${todo ? "dia todo" : `${b.ini}–${b.fim_hora}`}`), h("span", null, b.profissional)),
         h("div", { class: "item-det" }, b.motivo || "Sem motivo", h("span", { class: "origem" }, b.origem === "whatsapp" ? "WhatsApp" : b.origem === "painel" ? "painel" : b.origem)),
-        h("div", { class: "acoes" }, h("button", { class: "bt perigo", type: "button", onclick: () => { if (confirm("Remover este bloqueio? O horário volta para a agenda.")) acao({ acao: "desbloquear", bloqueio_id: b.id }, "Bloqueio removido."); } }, "Remover")));
+        profissional() && b.profissional_id !== d.profissionais[0]?.id ? null
+          : h("div", { class: "acoes" }, h("button", { class: "bt perigo", type: "button", onclick: () => { if (confirm("Remover este bloqueio? O horário volta para a agenda.")) acao({ acao: "desbloquear", bloqueio_id: b.id }, "Bloqueio removido."); } }, "Remover")));
     })) : h("p", { class: "vazio" }, "Nenhum bloqueio marcado."));
-    return [h("p", { class: "periodo-txt" }, "Feche horários de qualquer profissional ou da barbearia toda (feriado, curso, imprevisto)."),
+    return [h("p", { class: "periodo-txt" }, profissional() ? "Feche horários da sua agenda (médico, curso, imprevisto). Os bloqueios da barbearia toda aparecem aqui, mas só o dono remove." : "Feche horários de qualquer profissional ou da barbearia toda (feriado, curso, imprevisto)."),
       h("div", { class: "grade dois-lg" }, h("div", null, form, h("div", { class: "secao" }, resultado)), lista)];
   }
 
@@ -860,38 +895,61 @@ ${JSON.stringify(c.corpo, null, 2)}
     let FB;
     try { FB = await carregarSdkMeta(); } catch (e) { return aviso(e.message); }
     const retorno = { code: null, waba_id: null, phone_number_id: null };
-    let enviado = false;
+    let enviado = false, terminou = false, espera = null;
+    // C2: na coexistência o FINISH pode vir só com o waba_id; o servidor acha o número. Basta o code, o waba e o FINISH.
     const tentarEnviar = async () => {
-      if (enviado || !retorno.code || !retorno.waba_id || !retorno.phone_number_id) return;
+      if (enviado || !retorno.code || !retorno.waba_id || !terminou) return;
       enviado = true;
+      clearTimeout(espera);
       window.removeEventListener("message", ouvir);
       aviso("Conectando o WhatsApp…");
-      await acaoWhatsApp({ acao: "whatsapp_conectar", modo, ...retorno }, "WhatsApp conectado.");
+      await acaoWhatsApp({ acao: "whatsapp_conectar", modo, code: retorno.code, waba_id: retorno.waba_id, ...(retorno.phone_number_id ? { phone_number_id: retorno.phone_number_id } : {}) }, "WhatsApp conectado.");
     };
     const ouvir = (ev) => {
       if (!/^https:\/\/([a-z0-9-]+\.)?facebook\.com$/.test(ev.origin)) return;
       let m; try { m = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data; } catch { return; }
       if (!m || m.type !== "WA_EMBEDDED_SIGNUP") return;
       if (String(m.event || "").startsWith("FINISH")) {
-        retorno.waba_id = m.data?.waba_id || null;
+        // C1: na v5 a Meta manda messaging_account_ids no lugar de waba_id.
+        const contas = Array.isArray(m.data?.messaging_account_ids) ? m.data.messaging_account_ids : [];
+        retorno.waba_id = m.data?.waba_id || contas[0] || null;
         retorno.phone_number_id = m.data?.phone_number_id || null;
+        terminou = true;
+        if (!retorno.waba_id) {
+          window.removeEventListener("message", ouvir);
+          clearTimeout(espera);
+          return aviso("A Meta não informou a conta do WhatsApp. Toque em Conectar de novo.");
+        }
         tentarEnviar();
       } else if (m.event === "CANCEL") {
         window.removeEventListener("message", ouvir);
+        clearTimeout(espera);
         aviso("Conexão cancelada. Quando quiser, toque em Conectar de novo.");
       } else if (m.event === "ERROR") {
         window.removeEventListener("message", ouvir);
+        clearTimeout(espera);
         aviso("A Meta mostrou um erro na conexão. Tente de novo.");
       }
     };
     window.addEventListener("message", ouvir);
+    const extras = CFG.metaEmbeddedV5
+      ? { version: "v5", setup: {}, ...(modo === "coexistence" ? { featureType: "whatsapp_business_app_onboarding" } : {}) }
+      : { setup: {}, sessionInfoVersion: "3", ...(modo === "coexistence" ? { featureType: "whatsapp_business_app_onboarding" } : {}) };
     FB.login((r) => {
-      if (r?.authResponse?.code) { retorno.code = r.authResponse.code; tentarEnviar(); }
+      if (!r?.authResponse?.code) return;
+      retorno.code = r.authResponse.code;
+      tentarEnviar();
+      // C2: a janela fechou com o login feito, mas sem o FINISH da Meta: não deixa o painel parado em silêncio.
+      if (!enviado) espera = setTimeout(() => {
+        if (enviado) return;
+        window.removeEventListener("message", ouvir);
+        aviso("A Meta não confirmou a conta escolhida. Toque em Conectar de novo; se repetir, fale com o suporte.");
+      }, 30_000);
     }, {
       config_id: CFG.metaConfigId,
       response_type: "code",
       override_default_response_type: true,
-      extras: { setup: {}, sessionInfoVersion: "3", ...(modo === "coexistence" ? { featureType: "whatsapp_business_app_onboarding" } : {}) },
+      extras,
     });
   }
 
@@ -910,7 +968,7 @@ ${JSON.stringify(c.corpo, null, 2)}
   document.querySelectorAll("[data-periodo]").forEach((b) => b.addEventListener("click", () => { if (S.carregando) return; S.periodo = b.dataset.periodo; carregar(); }));
   document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => trocarAba(b.dataset.aba)));
   $("#profissional").addEventListener("change", (ev) => { S.prof = ev.target.value; carregar(); });
-  $("#sair").addEventListener("click", async () => { try { await api({ corpo: { acao: "sair" } }); } catch { /* nada */ } esquecerSessao(); telaEntrar("Você saiu. Para entrar de novo, mande painel no WhatsApp."); });
+  $("#sair").addEventListener("click", async () => { try { await api({ corpo: { acao: "sair" } }); } catch { /* nada */ } esquecerSessao(); telaEntrar("Você saiu. Para entrar de novo, peça um link com o seu e-mail."); });
   let redim;
   window.addEventListener("resize", () => { clearTimeout(redim); redim = setTimeout(() => { if (S.dados && S.aba === "resumo") desenhar(); }, 200); });
   iniciar();
